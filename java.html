@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Producer and consumer in Java</title>
+<meta name="claude:search" content="Lesson 7 of the Kafka 101 tutorial: producer and consumer in java. The settings that matter, a first producer and consumer, and rebalancing. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="java">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java" aria-current="page">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 7 of 9</p><h1>Producer and consumer in Java</h1><p class="lead">The settings that matter, a first producer and consumer, and rebalancing.</p><div class="meta"><span><b>Time</b> 15 min</span><span><b>You'll run</b> Kafka-101 samples 1, 2</span></div></div><div><div class="widget"><h3 style="margin-top:0">Rebalancing in action</h3>
+<ol class="steps"><li><div><b>Start 3 + 1 consumers</b><p>c1–c3 in terminal 1 own p0, p1, p2. The extra consumer in terminal 2 owns nothing: a standby.</p></div></li><li><div><b>Ctrl+C in terminal 1</b><p>Its consumers give up their partitions; the group rebalances within seconds.</p></div></li><li><div><b>The standby takes over</b><p>It owns p0–p2 and continues at <code>off=2</code>, right after the last commit.</p></div></li></ol></div></div></div></section>
+<section class="band"><div><div class="cols"><div><h2>Settings that matter</h2><p>Kafka-101 uses only the official <code>kafka-clients</code> library. Every sample shares these settings from <code>common/KafkaConfig.java</code>.</p>
+<h3>Producer</h3><div class="opts"><div class="opt"><code>acks=all</code><p>Wait until all in-sync replicas have the message.</p></div><div class="opt"><code>enable.idempotence=true</code><p>A retry never writes a duplicate.</p></div></div>
+<h3>Consumer</h3><div class="opts"><div class="opt"><code>group.id</code><p>Consumers with the same id share the partitions.</p></div><div class="opt"><code>auto.offset.reset=earliest</code><p>A new group starts at the oldest message.</p></div><div class="opt"><code>enable.auto.commit</code><p>On by default: offsets are saved about every 5 seconds. Samples 2–4 turn it off and commit after processing.</p></div><div class="opt"><code>max.poll.interval.ms</code><p>Call poll() at least this often (5 minutes by default), or the group removes the consumer.</p></div></div></div>
+<div><div class="code"><span class="label">KafkaConfig.producerProps()</span><pre><code>Properties p = new Properties();
+p.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers());
+p.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+p.put(ProducerConfig.ACKS_CONFIG, &quot;all&quot;);
+p.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, &quot;true&quot;);</code></pre></div>
+<div class="code"><span class="label">KafkaConfig.consumerProps(groupId)</span><pre><code>Properties c = new Properties();
+c.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers());
+c.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
+c.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+c.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName());
+c.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, &quot;earliest&quot;);</code></pre></div>
+<p class="small mute">The broker address defaults to <code>localhost:9092</code>; set <code>KAFKA_BOOTSTRAP_SERVERS</code> to use another.</p></div></div></div></section><section class="band ice"><div><h2>Sample 1: hello world</h2><div class="cols"><div>
+<div class="code"><span class="label">Terminal</span><pre><code>cd Kafka-101
+docker compose up -d
+mvn package
+
+<span class="c"># Terminal 1</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.HelloConsumer
+<span class="c"># Terminal 2: sends 5 messages</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.HelloProducer</code></pre></div>
+<div class="code plain"><span class="label">The consumer prints</span><pre><code>Received key=key-1 value=Hello World 1 partition=… offset=…</code></pre></div>
+<p>The Kafka-101 broker creates <code>hello-topic</code> and <code>hello-topic.DLQ</code> with 3 partitions each, and doesn't create topics automatically.</p></div>
+<div><div class="code"><span class="label">HelloProducer.java (excerpt)</span><pre><code>try (Producer&lt;String, String&gt; producer = new KafkaProducer&lt;&gt;(KafkaConfig.producerProps())) {
+    for (int i = 1; i &lt;= count; i++) {
+        ProducerRecord&lt;String, String&gt; record =
+                new ProducerRecord&lt;&gt;(KafkaConfig.TOPIC, &quot;key-&quot; + i, &quot;Hello World &quot; + i);
+        producer.send(record, (metadata, ex) -&gt; { ... });
+    }
+    producer.flush();
+}</code></pre></div>
+<div class="code"><span class="label">HelloConsumer.java (excerpt)</span><pre><code>consumer.subscribe(List.of(KafkaConfig.TOPIC));
+while (true) {
+    ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(500));
+    for (ConsumerRecord&lt;String, String&gt; r : records) { ... }
+}</code></pre></div>
+<div class="note"><b>Clean shutdown:</b> a shutdown hook calls <code>consumer.wakeup()</code>, which makes <code>poll()</code> throw <code>WakeupException</code> so the loop ends and the consumer closes.</div></div></div></div></section><section class="band"><div><h2>Sample 2: many consumers on one topic</h2><p><code>MultiConsumerDemo</code> starts N consumers in <code>group-A</code> and one in <code>group-B</code>, each on its own thread with its own <code>KafkaConsumer</code>, because a consumer isn't thread-safe.</p>
+<div class="cols"><div><div class="code"><pre><code><span class="c"># Terminal 1: 3 consumers in group-A, 1 in group-B</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args=&quot;3&quot;
+<span class="c"># Terminal 2: 30 messages over keys order-0 … order-5</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer</code></pre></div>
+<div class="code plain"><span class="label">What you see</span><pre><code>[groupA-c1] owns [hello-topic-0]
+[groupA-c2] owns [hello-topic-1]
+[groupA-c3] owns [hello-topic-2]
+[groupB-c1] owns [hello-topic-0, hello-topic-1, hello-topic-2]</code></pre></div></div>
+<div><h3>Standby takeover</h3><ol class="steps"><li><div><b>Terminal 1: three consumers</b><div class="code"><pre><code>mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args=&quot;3&quot;</code></pre></div></div></li><li><div><b>Terminal 2: one more, the standby</b><div class="code"><pre><code>mvn -q compile exec:java -Dexec.mainClass=com.kafka101.multiconsumer.MultiConsumerDemo -Dexec.args=&quot;1&quot;</code></pre></div></div></li><li><div><b>Send 6, stop terminal 1, send 6 more</b><div class="code"><pre><code>mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer -Dexec.args=&quot;6&quot;</code></pre></div></div></li></ol>
+<div class="code plain"><span class="label">Terminal 2 after the takeover</span><pre><code>[groupA-c1] owns []
+[groupA-c1] owns [hello-topic-0, hello-topic-1, hello-topic-2]
+[groupA-c1] p1 off=2 key=order-1 value=Hello World 1</code></pre></div>
+<p>Nothing skipped, nothing processed twice: it starts right after terminal 1's last commit.</p></div></div></div></section>
+<section class="band"><div class="pager"><a href="settings.html"><span>Previous</span>Retention, compaction and speed</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="retry.html"><span>Next</span>Retries and dead-letter queues</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

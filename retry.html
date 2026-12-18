@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Retries and dead-letter queues</title>
+<meta name="claude:search" content="Lesson 8 of the Kafka 101 tutorial: retries and dead-letter queues. Retry in place, send failures to a DLQ, and retry without blocking. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="retry">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry" aria-current="page">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 8 of 9</p><h1>Retries and dead-letter queues</h1><p class="lead">Retry in place, send failures to a DLQ, and retry without blocking.</p><div class="meta"><span><b>Time</b> 15 min</span><span><b>You'll run</b> Kafka-101 samples 3, 4</span></div></div><div><div class="widget" data-widget="retry"><h3 style="margin-top:0">Try it: how often does a flaky message reach the DLQ?</h3>
+<div class="controls"><label>Failure rate per attempt: <b class="fval"></b><input type="range" id="rt-fail" min="10" max="100" step="5" value="60"></label></div>
+<div class="bars"></div><div class="out"></div>
+<p class="small mute">SampleDataProducer makes every 3rd message flaky, failing 60% of the time by default; change it with <code>-Dflaky.failure.percent</code>.</p></div></div></div></section>
+<section class="band"><div><h2>Sample 3: retry in place, then a dead-letter queue</h2>
+<div class="code plain"><span class="label">BlockingRetryConsumer</span><pre><code>hello-topic → consumer → process()
+                           │ success                           → commit
+                           │ retryable error                   → sleep and retry (500ms, 1s, 2s)
+                           │ non-retryable, or retries used up → hello-topic.DLQ → commit
+                           │ DLQ write fails                   → don't commit; rewind and try again</code></pre></div>
+<div class="cols"><div><div class="code"><pre><code><span class="c"># Terminal 1</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.retry.BlockingRetryConsumer
+<span class="c"># Terminal 2: every 5th message is &quot;bad&quot;, every 3rd is &quot;flaky&quot;</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer
+<span class="c"># What's in the DLQ and why (exits at the end)</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.retry.DlqReprocessor
+<span class="c"># After fixing the cause: send DLQ messages back to the original topic</span>
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.retry.DlqReprocessor -Dexec.args=&quot;replay&quot;</code></pre></div></div>
+<div><div class="opts"><div class="opt"><code>[ok]</code><p>Good messages.</p></div><div class="opt"><code>[retry] … then [ok]</code><p>Flaky messages that succeed on a later attempt. About 13% (0.6⁴) fail all 4 attempts and go to the DLQ.</p></div><div class="opt"><code>[fail] and [dlq]</code><p>Bad messages: non-retryable, so straight to the DLQ with no wasted retries.</p></div></div>
+<div class="note"><b>DLQ headers:</b> each DLQ message keeps its key, value and headers, and adds <code>dlq.original.topic</code>, <code>dlq.original.partition</code>, <code>dlq.original.offset</code>, <code>dlq.exception.class</code>, <code>dlq.exception.message</code>, <code>dlq.attempts</code> and <code>dlq.failed.at</code>.</div>
+<div class="note"><b>Trade-off:</b> sleeping blocks every partition this consumer owns, and a whole batch must finish within <code>max.poll.interval.ms</code>. That's why <code>max.poll.records</code> is 50.</div></div></div></div></section><section class="band ice"><div><h2>Sample 4: seek and pause instead of sleeping</h2><p>The consumer rewinds to the failed message and pauses only that partition. It keeps polling, so it stays in the group and other partitions keep flowing.</p>
+<div class="cols"><div><ol class="steps"><li><div><b>Offset 42 fails with a retryable error</b></div></li><li><div><b>Commit 42 with metadata</b><p><code>retry;offset=42;attempts=1;retryAt=&lt;time&gt;</code></p></div></li><li><div><b><code>seek(partition, 42)</code></b><p>The message will be fetched again.</p></div></li><li><div><b><code>pause(partition)</code></b><p>No new messages from this partition during the backoff.</p></div></li><li><div><b>Backoff ends: <code>resume(partition)</code></b><p>Offset 42 is redelivered for attempt 2. The pause doubles each time: 1 s, 2 s, 4 s, 8 s, up to 60 s. After 5 failures: DLQ, then commit 43.</p></div></li></ol></div>
+<div><div class="code"><pre><code>mvn -q compile exec:java -Dexec.mainClass=com.kafka101.seekretry.SeekRetryConsumer
+mvn -q compile exec:java -Dexec.mainClass=com.kafka101.basic.SampleDataProducer</code></pre></div>
+<h3>Retry state survives a restart</h3><p>Run the consumer with <code>-Dflaky.failure.percent=100</code>, stop it during a pause and start it again:</p>
+<div class="code plain"><span class="label">Output</span><pre><code>Assigned hello-topic-1 at offset 2, restored retry state: attempts=4, next try in 6716ms</code></pre></div>
+<p>The same happens when another consumer takes over the partition. A manual offset reset writes offsets without metadata, so it clears any saved retry state.</p>
+<div class="code"><span class="label">Check the group's offsets and lag</span><pre><code>docker exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --describe --group seek-retry-group</code></pre></div></div></div></div></section><section class="band"><div><h2>Which retry to use</h2>
+<div class="tbl"><table class="stack"><thead><tr><th></th><th>Sleep in the poll loop (sample 3)</th><th>Seek + pause (sample 4)</th></tr></thead><tbody><tr><td><b>Backoff length</b></td><td>Seconds, limited by <code>max.poll.interval.ms</code></td><td>Minutes or longer</td></tr><tr><td><b>Other partitions</b></td><td>All of this consumer's partitions wait</td><td>Only the failing partition waits</td></tr><tr><td><b>Order per partition</b></td><td>Kept</td><td>Kept</td></tr><tr><td><b>Retry state after a crash</b></td><td>Lost: starts again at attempt 1</td><td>Restored from commit metadata</td></tr><tr><td><b>Complexity</b></td><td>Low</td><td>Medium</td></tr></tbody></table></div>
+<p>A third option, retry topics (<code>topic.retry-5s → topic.retry-1m → topic.DLQ</code>), never blocks the main topic but loses order per key.</p>
+<h2 style="margin-top:1.2em">Before going to production</h2>
+<div class="opts"><div class="opt"><code>At-least-once delivery</code><p>A message can be processed twice, for example after a crash between processing and the commit. Make processing idempotent, such as deduplicating on a business key.</p></div><div class="opt"><code>DLQ write before commit</code><p>The DLQ write is synchronous. If the DLQ can't be reached, the consumer rewinds and tries later instead of losing the message.</p></div><div class="opt"><code>Commit less often at volume</code><p>The samples commit after every poll. At high throughput, commit on a timer and in <code>onPartitionsRevoked</code>.</p></div><div class="opt"><code>Spring Boot</code><p><code>spring-kafka</code> has these patterns built in: <code>DefaultErrorHandler</code>, <code>DeadLetterPublishingRecoverer</code> and <code>@RetryableTopic</code>.</p></div></div></div></section>
+<section class="band"><div class="pager"><a href="java.html"><span>Previous</span>Producer and consumer in Java</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="reference.html"><span>Next</span>Command reference</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

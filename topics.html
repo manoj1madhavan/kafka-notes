@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Create and manage topics</title>
+<meta name="claude:search" content="Lesson 3 of the Kafka 101 tutorial: create and manage topics. Create, describe, grow and health-check topics, and what each option means. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="topics">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics" aria-current="page">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 3 of 9</p><h1>Create and manage topics</h1><p class="lead">Create, describe, grow and health-check topics, and what each option means.</p><div class="meta"><span><b>Time</b> 10 min</span><span><b>You'll run</b> samples/01-topics.sh</span></div></div><div><div class="code plain"><span class="label">./kafka topics --describe --topic s-orders</span><pre><code>Topic: s-orders  PartitionCount: 3  ReplicationFactor: 1
+  Partition: 0  Leader: 1  Replicas: 1  Isr: 1
+  Partition: 1  Leader: 1  Replicas: 1  Isr: 1
+  Partition: 2  Leader: 1  Replicas: 1  Isr: 1</code></pre></div></div></div></section>
+<section class="band"><div><h2>Create a topic</h2>
+<div class="code"><pre><code>./kafka topics --create --if-not-exists --topic s-orders \
+  --partitions 3 --replication-factor 1 --config retention.ms=86400000</code></pre></div>
+<div class="opts"><div class="opt"><code>--partitions 3</code><p>Three ordered logs, numbered 0–2. In one group, up to three consumers can work at once. Can be increased later, never decreased.</p></div><div class="opt"><code>--replication-factor 1</code><p>Copies of each partition. At most the number of brokers: one here. Production usually uses 3.</p></div><div class="opt"><code>--config retention.ms=86400000</code><p>A topic setting that overrides the broker default. This keeps messages for 1 day instead of 7. Repeat <code>--config</code> for more.</p></div><div class="opt"><code>--if-not-exists</code><p>Do nothing if the topic exists, so a script can run again without failing.</p></div></div>
+<div class="note"><b>Topic names</b> can use letters, digits, <code>.</code>, <code>_</code> and <code>-</code>, up to 249 characters.</div></div></section><section class="band ice"><div><div class="cols"><div><h2>Read the describe output</h2>
+<div class="tbl"><table class="stack"><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody><tr><td><b>Leader</b></td><td>The broker that serves reads and writes for this partition</td></tr><tr><td><b>Replicas</b></td><td>Brokers that hold a copy</td></tr><tr><td><b>Isr</b></td><td>In-sync replicas: copies that are fully caught up. Shorter than Replicas means a copy is behind or down</td></tr><tr><td><b>Elr</b>, <b>LastKnownElr</b></td><td>Replicas eligible to become leader if the ISR shrinks. Empty on a single broker</td></tr><tr><td><b>Configs</b></td><td>Settings overridden on this topic, such as <code>retention.ms</code></td></tr></tbody></table></div></div>
+<div><h2>List, grow, check, delete</h2>
+<div class="code"><pre><code><span class="c"># Topic names, without Kafka's internal topics</span>
+./kafka topics --list --exclude-internal
+
+<span class="c"># Grow to 6 partitions (only growing is allowed)</span>
+./kafka topics --alter --topic s-orders --partitions 6
+
+<span class="c"># Health checks: no output means healthy</span>
+./kafka topics --describe --under-replicated-partitions
+./kafka topics --describe --unavailable-partitions
+
+./kafka topics --delete --topic s-orders</code></pre></div>
+<div class="note"><b>Adding partitions moves keys.</b> A key's partition is its hash modulo the partition count, so after growing, existing keys can land somewhere new and per-key order breaks across old and new messages.</div></div></div></div></section><section class="band"><div><h2>Run the sample</h2><p><code>samples/01-topics.sh</code> runs every command above, with comments explaining each option. It can run again safely.</p><div class="code"><pre><code>./samples/01-topics.sh</code></pre></div></div></section>
+<section class="band"><div class="pager"><a href="setup.html"><span>Previous</span>Set up the lab</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="messages.html"><span>Next</span>Send and read messages</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

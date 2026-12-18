@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Retention, compaction and speed</title>
+<meta name="claude:search" content="Lesson 6 of the Kafka 101 tutorial: retention, compaction and speed. Topic settings, compacted topics, deleting records and built-in load tests. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="settings">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings" aria-current="page">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 6 of 9</p><h1>Retention, compaction and speed</h1><p class="lead">Topic settings, compacted topics, deleting records and built-in load tests.</p><div class="meta"><span><b>Time</b> 10 min</span><span><b>You'll run</b> samples/07, 08</span></div></div><div><div class="widget"><h3 style="margin-top:0">A compacted topic keeps the latest value per key</h3>
+<div class="lanes"><div class="lane"><b>Log</b><div class="msgs"><span class="msg">u1 Pune</span><span class="msg">u1 Delhi</span><span class="msg dark">u2 Goa</span><span class="msg hot">u2 null</span></div></div>
+<div class="lane"><b>After</b><div class="msgs"><span class="msg">u1 Delhi</span><span class="empty">u2 deleted by its tombstone</span></div></div></div>
+<p class="small mute">Compaction runs in the background on older log segments, so for a while every value stays readable.</p></div></div></div></section>
+<section class="band"><div><div class="cols"><div><h2>Retention: Kafka deletes by age or size</h2><p>Reading never deletes a message. Old data goes when it passes <code>retention.ms</code> (age) or <code>retention.bytes</code> (size per partition).</p>
+<div class="code"><pre><code><span class="c"># Settings overridden on the topic</span>
+./kafka configs --describe --entity-type topics --entity-name s-orders
+
+<span class="c"># Keep 1 hour, allow 2 MB messages</span>
+./kafka configs --alter --entity-type topics --entity-name s-orders \
+  --add-config retention.ms=3600000,max.message.bytes=2097152
+
+<span class="c"># Back to the broker default</span>
+./kafka configs --alter --entity-type topics --entity-name s-orders \
+  --delete-config max.message.bytes</code></pre></div></div>
+<div><h2>Options</h2><div class="opts"><div class="opt"><code>--entity-type topics</code><p>What to configure: <code>topics</code>, <code>brokers</code>, <code>clients</code>, <code>users</code> or <code>groups</code></p></div><div class="opt"><code>--entity-name s-orders</code><p>Which one</p></div><div class="opt"><code>--describe [--all]</code><p>Show overridden settings; <code>--all</code> adds the defaults</p></div><div class="opt"><code>--add-config k=v,k2=v2</code><p>Set or change settings, comma-separated</p></div><div class="opt"><code>--delete-config k</code><p>Remove an override</p></div></div>
+<div class="code"><span class="label">Peek at broker defaults</span><pre><code>./kafka configs --describe --entity-type brokers --entity-name 1 --all \
+  | grep -E &quot;^  (log.retention.hours|num.partitions)=&quot;</code></pre></div>
+<div class="code plain"><span class="label">Output</span><pre><code>log.retention.hours=168 …
+  num.partitions=1 …</code></pre></div></div></div></div></section><section class="band ice"><div><div class="cols"><div><h2>Compaction and tombstones</h2>
+<div class="code"><pre><code>./kafka topics --create --topic s-user-profile --partitions 1 --replication-factor 1 \
+  --config cleanup.policy=compact
+
+printf 'u1:{&quot;city&quot;:&quot;Pune&quot;}\nu1:{&quot;city&quot;:&quot;Delhi&quot;}\nu2:{&quot;city&quot;:&quot;Goa&quot;}\n' | \
+  ./kafka console-producer --topic s-user-profile \
+    --reader-property parse.key=true --reader-property key.separator=:
+
+<span class="c"># Tombstone: key u2 with a null value</span>
+printf 'u2:\n' | ./kafka console-producer --topic s-user-profile \
+  --reader-property parse.key=true --reader-property key.separator=: \
+  --reader-property null.marker=</code></pre></div>
+<div class="opts"><div class="opt"><code>cleanup.policy=compact</code><p>Keep the latest value per key instead of deleting by age. <code>delete</code> is the default; <code>compact,delete</code> does both.</p></div><div class="opt"><code>null.marker=</code><p>Any field equal to this text (here, empty) is sent as null, so <code>u2:</code> becomes a tombstone.</p></div></div></div>
+<div><h2>Delete records before an offset</h2><p>Removes everything before the given offset in each listed partition.</p>
+<div class="code plain"><span class="label">data/delete-records.json</span><pre><code>{ &quot;version&quot;: 1, &quot;partitions&quot;: [ { &quot;topic&quot;: &quot;s-keyed&quot;, &quot;partition&quot;: 2, &quot;offset&quot;: 1 } ] }</code></pre></div>
+<div class="code"><pre><code>./kafka delete-records --offset-json-file /dev/stdin &lt; data/delete-records.json
+./kafka get-offsets --topic s-keyed --time earliest</code></pre></div>
+<div class="code plain"><span class="label">Real output from sample 07</span><pre><code>partition: s-keyed-2  low_watermark: 1
+s-keyed:0:0
+s-keyed:1:0
+s-keyed:2:1</code></pre></div></div></div></div></section><section class="band"><div><h2>Measure speed with the built-in load tools</h2>
+<div class="code"><pre><code>./kafka producer-perf-test --topic s-perf --num-records 100000 --record-size 100 --throughput -1 \
+  --command-property acks=1 linger.ms=5 batch.size=65536
+
+./kafka consumer-perf-test --topic s-perf --num-records 100000 --timeout 30000</code></pre></div>
+<div class="cols"><div><div class="opts"><div class="opt"><code>--num-records 100000</code><p>How many messages to send or read</p></div><div class="opt"><code>--record-size 100</code><p>Bytes per message (or <code>--payload-file</code>)</p></div><div class="opt"><code>--throughput -1</code><p>No rate limit; 5000 = at most 5,000 messages a second</p></div><div class="opt"><code>linger.ms=5, batch.size=65536</code><p>Wait up to 5 ms to fill batches of up to 64 KB: fewer, bigger requests</p></div></div></div>
+<div><h3>One run on a laptop</h3><div class="bars">
+<div class="bar"><span>Produce</span><i style="width:81%"></i><span>440k/s</span></div>
+<div class="bar hot"><span>Consume</span><i style="width:100%"></i><span>543k/s</span></div></div>
+<p class="small mute">Messages per second from sample 08 on one broker in Docker, 100-byte messages: 42 MB/s produced, 52 MB/s consumed, 1.6 ms average produce latency. Your numbers will differ.</p></div></div>
+<h3>Run the samples</h3><div class="code"><pre><code>./samples/07-topic-configs.sh
+./samples/08-perf-test.sh</code></pre></div></div></section>
+<section class="band"><div class="pager"><a href="groups.html"><span>Previous</span>Consumer groups and offsets</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="java.html"><span>Next</span>Producer and consumer in Java</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

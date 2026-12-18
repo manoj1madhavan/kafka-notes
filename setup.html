@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Set up the lab</title>
+<meta name="claude:search" content="Lesson 2 of the Kafka 101 tutorial: set up the lab. Start a single Kafka 4.4 broker in Docker and learn the ./kafka wrapper. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="setup">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup" aria-current="page">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 2 of 9</p><h1>Set up the lab</h1><p class="lead">Start a single Kafka 4.4 broker in Docker and learn the ./kafka wrapper.</p><div class="meta"><span><b>Time</b> 5 min</span><span><b>You'll run</b> docker compose</span></div></div><div><div class="code"><span class="label">Terminal</span><pre><code><span class="c"># One broker, KRaft mode, no ZooKeeper</span>
+docker compose up -d
+./kafka topics --list</code></pre></div></div></div></section>
+<section class="band"><div><div class="cols"><div><h2>What you need</h2>
+<ol class="steps"><li><div><b>Docker, with port 9092 free</b><p>The broker runs in a container named <code>kafka</code>. If 9092 is taken, another broker is probably running already: reuse it.</p></div></li><li><div><b>The samples</b><p>Clone <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> for lessons 2–6 and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a> for lessons 7–8.</p></div></li><li><div><b>Java 17+ and Maven 3.9+</b><p>Only for the Java lessons.</p></div></li></ol></div>
+<div><h2>Start the broker</h2>
+<div class="code"><span class="label">Terminal</span><pre><code>git clone https://github.com/manoj1madhavan/kafka-cli-samples.git
+cd kafka-cli-samples
+docker compose up -d
+<span class="c"># A list of topics, possibly empty, means it's ready</span>
+./kafka topics --list</code></pre></div>
+<div class="note"><b>KRaft mode:</b> one process is both the broker and the controller that manages the cluster. Kafka 4.0 removed ZooKeeper.</div></div></div></div></section><section class="band ice"><div><h2>The <code>./kafka</code> wrapper</h2><p>The Kafka tools live inside the container. <code>./kafka</code> runs them from your machine and adds <code>--bootstrap-server localhost:9092</code>. Give it the tool name without the <code>kafka-</code> prefix and <code>.sh</code> suffix.</p>
+<div class="tbl"><table class="stack"><thead><tr><th>You type</th><th>It runs inside the container</th></tr></thead><tbody><tr><td><code>./kafka topics --list</code></td><td><code>kafka-topics.sh --bootstrap-server localhost:9092 --list</code></td></tr><tr><td><code>./kafka console-producer --topic t</code></td><td><code>kafka-console-producer.sh --bootstrap-server localhost:9092 --topic t</code></td></tr><tr><td><code>./kafka consumer-groups --list</code></td><td><code>kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list</code></td></tr></tbody></table></div>
+<div class="cols"><div><h3>Send a file from your machine</h3><p>Input is passed through to the container, so files work with <code>&lt;</code>:</p><div class="code"><pre><code>./kafka console-producer --topic s-keyed &lt; data/orders.txt</code></pre></div></div>
+<div><h3>Use another container</h3><p>Set <code>KAFKA_CONTAINER</code> once:</p><div class="code"><pre><code>export KAFKA_CONTAINER=my-kafka</code></pre></div></div></div>
+<h3>Check everything works</h3><p>Runs samples 01–08 in order, stops at the first failure and cleans up. Sample topics all start with <code>s-</code>, so your own topics are left alone.</p><div class="code"><pre><code>./samples/run-all.sh</code></pre></div></div></section>
+<section class="band"><div class="pager"><a href="concepts.html"><span>Previous</span>Core ideas</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="topics.html"><span>Next</span>Create and manage topics</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

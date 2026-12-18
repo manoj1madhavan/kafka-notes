@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Consumer groups and offsets</title>
+<meta name="claude:search" content="Lesson 5 of the Kafka 101 tutorial: consumer groups and offsets. Share work in a group, read lag, and rewind or skip with offset resets. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="groups">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages">Messages</a><a href="groups.html" data-l-id="groups" aria-current="page">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 5 of 9</p><h1>Consumer groups and offsets</h1><p class="lead">Share work in a group, read lag, and rewind or skip with offset resets.</p><div class="meta"><span><b>Time</b> 15 min</span><span><b>You'll run</b> samples/05, 06</span></div></div><div><div class="widget" data-widget="group">
+<h3 style="margin-top:0">Try it: partitions and consumers in one group</h3>
+<div class="controls"><label>Partitions: <b class="pval"></b><input type="range" id="gp-partitions" min="1" max="8" value="3"></label>
+<label>Consumers in the group: <b class="cval"></b><input type="range" id="gp-consumers" min="1" max="8" value="4"></label></div>
+<div class="members"></div><div class="out"></div></div></div></div></section>
+<section class="band"><div><h2>A group remembers where it stopped</h2><p>Consumers started with the same <code>--group</code> share the partitions and save their position (the committed offset) in Kafka's internal topic <code>__consumer_offsets</code>.</p>
+<ol class="steps"><li><div><b>First run reads everything</b><div class="code"><pre><code>./kafka console-consumer --topic s-keyed --group billing --from-beginning --timeout-ms 5000</code></pre></div></div></li><li><div><b>Second run prints nothing</b><p>The group already has a saved position, so <code>--from-beginning</code> is ignored and only new messages would show.</p></div></li><li><div><b>Another group starts from scratch</b><div class="code"><pre><code>./kafka console-consumer --topic s-keyed --group analytics --from-beginning --timeout-ms 5000</code></pre></div><p>Each group has its own offsets, so <code>analytics</code> reads all five messages again.</p></div></li></ol>
+<p>To see the work being shared, run this in two or three terminals at once, then describe the group's members:</p><div class="code"><pre><code>./kafka console-consumer --topic s-keyed --group billing</code></pre></div></div></section><section class="band ice"><div><div class="cols"><div><h2>Read lag</h2>
+<div class="code"><pre><code>./kafka consumer-groups --list
+./kafka consumer-groups --describe --group billing
+./kafka consumer-groups --describe --group billing --members
+./kafka consumer-groups --describe --group billing --state</code></pre></div>
+<div class="tbl"><table class="stack"><thead><tr><th>Column</th><th>Meaning</th></tr></thead><tbody><tr><td><b>CURRENT-OFFSET</b></td><td>Next offset the group will read: its saved position</td></tr><tr><td><b>LOG-END-OFFSET</b></td><td>Offset the next new message will get</td></tr><tr><td><b>LAG</b></td><td>LOG-END − CURRENT: messages written but not yet read</td></tr><tr><td><b>CONSUMER-ID</b>, <b>HOST</b></td><td>Member that owns the partition; <code>-</code> when none is running</td></tr></tbody></table></div>
+<div class="note"><b>Watch lag in production.</b> If it keeps growing, consumers can't keep up: add consumers, up to the number of partitions.</div>
+<p><code>--state</code> shows <code>Stable</code> while members are running and <code>Empty</code> when none are.</p></div>
+<div class="widget" data-widget="reset"><h3 style="margin-top:0">Try it: reset the offsets of group billing</h3>
+<p class="small mute">End offsets of <code>s-keyed</code> from sample 03. The group starts fully caught up.</p>
+<div class="chips" style="margin-bottom:12px"><button type="button" data-t="earliest">--to-earliest</button><button type="button" data-t="latest">--to-latest</button><button type="button" data-t="back">--shift-by -1</button><button type="button" data-t="p0">--to-offset 0 on P0</button></div>
+<div class="tbl"><table><thead><tr><th>Partition</th><th>Current</th><th>Log end</th><th>Lag</th></tr></thead><tbody></tbody></table></div>
+<div class="code plain"><span class="label">Command</span><pre>Pick a target above</pre></div></div></div></div></section><section class="band"><div><h2>Reset offsets: replay or skip</h2><p>The group must have no running consumers. Without <code>--execute</code> the command is a dry run that only shows the new offsets.</p>
+<div class="code"><pre><code><span class="c"># Preview, then apply</span>
+./kafka consumer-groups --group billing --topic s-keyed --reset-offsets --to-earliest --dry-run
+./kafka consumer-groups --group billing --topic s-keyed --reset-offsets --to-earliest --execute</code></pre></div>
+<div class="cols"><div><h3>Scope: which partitions</h3><div class="opts"><div class="opt"><code>--topic T</code><p>All partitions of T</p></div><div class="opt"><code>--topic T:0,2</code><p>Only partitions 0 and 2</p></div><div class="opt"><code>--all-topics</code><p>Every topic the group has read</p></div></div></div><div><h3>Target: where to move</h3><div class="opts"><div class="opt"><code>--to-earliest</code><p>Oldest message still stored: replay everything</p></div><div class="opt"><code>--to-latest</code><p>End of each partition: skip the backlog</p></div><div class="opt"><code>--shift-by -1</code><p>Back one message per partition; +N moves forward</p></div><div class="opt"><code>--to-offset 5</code><p>An exact offset</p></div><div class="opt"><code>--to-datetime 2026-01-01T00:00:00.000</code><p>First message at or after a time (optional zone, e.g. +05:30)</p></div><div class="opt"><code>--by-duration PT1H</code><p>First message from one hour ago</p></div></div></div></div>
+<div class="code"><span class="label">Remove a group and its saved offsets</span><pre><code>./kafka consumer-groups --delete --group analytics</code></pre></div>
+<h3>Run the samples</h3><div class="code"><pre><code>./samples/05-consumer-groups.sh
+./samples/06-offset-reset.sh</code></pre></div></div></section>
+<section class="band"><div class="pager"><a href="messages.html"><span>Previous</span>Send and read messages</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="settings.html"><span>Next</span>Retention, compaction and speed</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

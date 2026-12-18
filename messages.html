@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kafka 101: Send and read messages</title>
+<meta name="claude:search" content="Lesson 4 of the Kafka 101 tutorial: send and read messages. Console producer and consumer, keys and partitions, headers. Step-by-step commands with Copy buttons, explanations of every option and interactive demos.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-lesson="messages">
+<header class="top"><div class="row"><a class="brand" href="index.html">Kafka <b>101</b></a>
+<nav class="nav scroll" aria-label="Lessons"><a href="concepts.html" data-l-id="concepts">Core ideas</a><a href="setup.html" data-l-id="setup">Setup</a><a href="topics.html" data-l-id="topics">Topics</a><a href="messages.html" data-l-id="messages" aria-current="page">Messages</a><a href="groups.html" data-l-id="groups">Groups</a><a href="settings.html" data-l-id="settings">Settings</a><a href="java.html" data-l-id="java">Java clients</a><a href="retry.html" data-l-id="retry">Retries</a><a href="reference.html" data-l-id="reference">Reference</a></nav></div></header>
+<main>
+<section class="band ice"><div class="hero"><div><p class="mute" style="margin:0 0 10px">Lesson 4 of 9</p><h1>Send and read messages</h1><p class="lead">Console producer and consumer, keys and partitions, headers.</p><div class="meta"><span><b>Time</b> 15 min</span><span><b>You'll run</b> samples/02, 03, 04</span></div></div><div><div class="widget" data-widget="keys" data-keys="user1,user2,user1,user3,user2">
+<h3 style="margin-top:0">Messages from data/orders.txt</h3>
+<form class="controls"><label>Key<input type="text" id="kw-key" placeholder="e.g. order-7" autocomplete="off"></label>
+<label>Partitions<select id="kw-n"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>6</option><option>8</option><option>12</option></select></label>
+<button type="submit">Send</button><button type="button" data-act="reset">Reset</button></form>
+<div class="lanes"></div><div class="out"></div>
+<p class="small mute">Uses Kafka's own partitioner (murmur2 hash). Checked against a real broker: user1 → P0, user2 and user3 → P2 on 3 partitions.</p></div></div></div></section>
+<section class="band"><div><h2>Producer and consumer side by side</h2><p>Open two terminals. Each line typed in the producer becomes one message and shows up in the consumer almost at once. Press Ctrl+C to stop either.</p>
+<div class="cols"><div><div class="code"><span class="label">Terminal 1 · producer</span><pre><code>./kafka console-producer --topic s-basics</code></pre></div><div class="code plain"><span class="label">You type</span><pre><code>&gt; hello
+&gt; second message</code></pre></div></div>
+<div><div class="code"><span class="label">Terminal 2 · consumer</span><pre><code>./kafka console-consumer --topic s-basics --from-beginning</code></pre></div><div class="code plain"><span class="label">It prints</span><pre><code>hello
+second message</code></pre></div></div></div>
+<div class="note"><b>The most common surprise:</b> without <code>--from-beginning</code>, a consumer shows only messages sent after it starts.</div></div></section><section class="band ice"><div><h2>Consumer options</h2>
+<div class="opts"><div class="opt"><code>--from-beginning</code><p>Start at the oldest message. With <code>--group</code>, only until the group has saved an offset.</p></div><div class="opt"><code>--max-messages N</code><p>Stop after N messages, so a script doesn't wait forever.</p></div><div class="opt"><code>--timeout-ms N</code><p>Stop after N ms without a new message. Exits with a <code>TimeoutException</code> and a non-zero code; the samples add <code>|| true</code>.</p></div><div class="opt"><code>--partition N --offset O</code><p>Read only partition N, starting at offset O (a number, <code>earliest</code> or <code>latest</code>). No group is used.</p></div><div class="opt"><code>--formatter-property print.X=true</code><p>Add details to each line: <code>print.key</code>, <code>print.partition</code>, <code>print.offset</code>, <code>print.timestamp</code>, <code>print.headers</code>.</p></div><div class="opt"><code>--formatter-property key.separator=S</code><p>Text printed between those fields (default a tab).</p></div></div>
+<div class="code"><pre><code>./kafka console-consumer --topic s-basics --from-beginning --timeout-ms 5000 \
+  --formatter-property print.partition=true \
+  --formatter-property print.offset=true \
+  --formatter-property print.timestamp=true</code></pre></div>
+<div class="code plain"><span class="label">Real output from sample 02</span><pre><code>CreateTime:1797542520253  Partition:1  Offset:0  msg-1
+CreateTime:1797542520256  Partition:1  Offset:1  msg-2
+CreateTime:1797542520256  Partition:1  Offset:2  msg-3</code></pre></div>
+<div class="note"><b>Why all on partition 1?</b> These messages have no key, so the sticky partitioner put the whole batch on one partition.</div></div></section><section class="band"><div><div class="cols"><div><h2>Send keys</h2><p>With <code>parse.key</code>, each line is split into a key and a value at the first separator, so JSON values with colons are fine.</p>
+<div class="code"><pre><code>./kafka console-producer --topic s-keyed \
+  --reader-property parse.key=true \
+  --reader-property key.separator=: &lt; data/orders.txt</code></pre></div>
+<div class="code plain"><span class="label">data/orders.txt</span><pre><code>user1:{&quot;order&quot;:1,&quot;item&quot;:&quot;book&quot;,&quot;qty&quot;:2}
+user2:{&quot;order&quot;:2,&quot;item&quot;:&quot;pen&quot;,&quot;qty&quot;:10}
+user1:{&quot;order&quot;:3,&quot;item&quot;:&quot;lamp&quot;,&quot;qty&quot;:1}</code></pre></div>
+<div class="code"><pre><code>./kafka console-consumer --topic s-keyed --from-beginning \
+  --formatter-property print.key=true \
+  --formatter-property print.partition=true</code></pre></div>
+<div class="code plain"><span class="label">Real output from sample 03</span><pre><code>Partition:2 | user2 | {&quot;order&quot;:2,&quot;item&quot;:&quot;pen&quot;,&quot;qty&quot;:10}
+Partition:2 | user3 | {&quot;order&quot;:4,&quot;item&quot;:&quot;desk&quot;,&quot;qty&quot;:1}
+Partition:2 | user2 | {&quot;order&quot;:5,&quot;item&quot;:&quot;ink&quot;,&quot;qty&quot;:3}
+Partition:0 | user1 | {&quot;order&quot;:1,&quot;item&quot;:&quot;book&quot;,&quot;qty&quot;:2}
+Partition:0 | user1 | {&quot;order&quot;:3,&quot;item&quot;:&quot;lamp&quot;,&quot;qty&quot;:1}</code></pre></div>
+<p>Partitions come back in any order, but inside each one the order is kept: user1's orders 1 and 3 stay in sequence. Count messages per partition with:</p>
+<div class="code"><pre><code>./kafka get-offsets --topic s-keyed</code></pre></div><div class="code plain"><span class="label">topic:partition:end offset</span><pre><code>s-keyed:0:2
+s-keyed:1:0
+s-keyed:2:3</code></pre></div></div>
+<div><h2>Send headers</h2><p>Headers carry metadata such as a trace id next to the key and value, without touching the value.</p>
+<div class="code plain"><span class="label">data/events-with-headers.txt</span><pre><code>source:web,trace:abc123&lt;TAB&gt;user1&lt;TAB&gt;clicked-buy
+|------- headers ------|     |key|     |value|</code></pre></div>
+<div class="code"><pre><code>./kafka console-producer --topic s-events \
+  --reader-property parse.headers=true \
+  --reader-property parse.key=true &lt; data/events-with-headers.txt
+
+./kafka console-consumer --topic s-events --from-beginning \
+  --formatter-property print.headers=true \
+  --formatter-property print.key=true</code></pre></div>
+<div class="tbl"><table><thead><tr><th>Reader property</th><th>Default</th><th>Separates</th></tr></thead><tbody><tr><td><code>headers.delimiter</code></td><td>tab</td><td>headers from the rest of the line</td></tr><tr><td><code>headers.separator</code></td><td><code>,</code></td><td>one header from the next</td></tr><tr><td><code>headers.key.separator</code></td><td><code>:</code></td><td>a header's name from its value</td></tr><tr><td><code>key.separator</code></td><td>tab</td><td>the key from the value</td></tr></tbody></table></div>
+<h3>Producer settings from the command line</h3>
+<div class="code"><pre><code>printf 'safe-1\nsafe-2\n' | ./kafka console-producer --topic s-basics \
+  --command-property acks=all --compression-codec gzip</code></pre></div>
+<div class="opts"><div class="opt"><code>acks=all</code><p>Wait until every in-sync replica has the message. <code>1</code>: leader only. <code>0</code>: don't wait.</p></div><div class="opt"><code>--compression-codec</code><p>Compress batches: <code>none</code>, <code>gzip</code>, <code>snappy</code>, <code>lz4</code> or <code>zstd</code>.</p></div></div>
+<div class="note"><b>Kafka 4.x renamed options.</b> <code>--property</code> still works but is deprecated: use <code>--reader-property</code> for the producer and <code>--formatter-property</code> for the consumer.</div></div></div></div></section><section class="band ice"><div><h2>Run the samples</h2><div class="code"><pre><code>./samples/02-produce-consume.sh
+./samples/03-keys-partitions.sh
+./samples/04-headers.sh</code></pre></div></div></section>
+<section class="band"><div class="pager"><a href="topics.html"><span>Previous</span>Create and manage topics</a><button type="button" class="donebtn" aria-pressed="false">Mark this lesson done</button><a class="next" href="groups.html"><span>Next</span>Consumer groups and offsets</a></div></section>
+</main>
+<footer class="band"><div>Kafka 101 tutorial by Manoj Madhavan · Kafka 4.4 in KRaft mode · Samples: <a href="https://github.com/manoj1madhavan/kafka-cli-samples">kafka-cli-samples</a> and <a href="https://github.com/manoj1madhavan/Kafka-101">Kafka-101</a></div></footer>
+<script src="assets/site.js"></script>
+</body>
+</html>
